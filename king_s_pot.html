@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>도시의 평민 항아리 - 마천루 클라이머</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #020617; 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+        }
+        canvas {
+            display: block;
+        }
+        /* 화면 맨 위 빨간색 진행도 바 (100m 기준) */
+        #top-progress-bar {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 6px;
+            background-color: rgba(255, 255, 255, 0.1);
+            z-index: 10;
+        }
+        #top-progress-fill {
+            width: 0%;
+            height: 100%;
+            background-color: #ef4444; /* 빨간색 진행 바 */
+            box-shadow: 0 0 8px #f87171;
+            transition: width 0.1s ease-out;
+        }
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 20px;
+            box-sizing: border-box;
+            z-index: 5;
+        }
+        .header-container {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            width: 100%;
+            margin-top: 8px; /* 최상단 진행 바와의 겹침 방지 */
+        }
+        .title {
+            color: #ffffff;
+            font-size: 1.8rem;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+            letter-spacing: 1px;
+        }
+        .stats-container {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 8px;
+        }
+        .height-display {
+            color: #ffffff;
+            font-size: 2.5rem;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.6);
+            background: rgba(220, 38, 38, 0.85);
+            padding: 8px 18px;
+            border-radius: 12px;
+            border: 2px solid #ef4444;
+        }
+        /* 실시간 가로 px 정보 표시 */
+        .debug-x-display {
+            color: #38bdf8;
+            font-size: 1.1rem;
+            font-weight: bold;
+            text-shadow: 1px 1px 3px rgba(0,0,0,0.9);
+            background: rgba(15, 23, 42, 0.85);
+            padding: 4px 12px;
+            border-radius: 6px;
+            border: 1px dashed #38bdf8;
+        }
+        .coin-display {
+            color: #fcd34d;
+            font-size: 1.5rem;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.9);
+            background: rgba(30, 41, 59, 0.85);
+            padding: 5px 15px;
+            border-radius: 8px;
+            border: 2px solid #fbbf24;
+            pointer-events: auto;
+        }
+        .instructions {
+            color: #ffffff;
+            font-size: 1.1rem;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.8);
+            background: rgba(0, 0, 0, 0.6);
+            padding: 10px 15px;
+            border-radius: 8px;
+            align-self: flex-start;
+        }
+        #status-message {
+            position: absolute;
+            top: 25%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #fca5a5;
+            font-size: 1.5rem;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.9);
+            background: rgba(0, 0, 0, 0.8);
+            padding: 10px 20px;
+            border-radius: 8px;
+            border: 1px solid #ef4444;
+            display: none;
+            pointer-events: none;
+            z-index: 10;
+        }
+        #controls-overlay {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 15px;
+            pointer-events: auto;
+            z-index: 5;
+        }
+        .control-btn {
+            background: rgba(15, 23, 42, 0.9);
+            color: white;
+            border: 2px solid #475569;
+            padding: 12px 24px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            border-radius: 10px;
+            cursor: pointer;
+            outline: none;
+            touch-action: manipulation;
+            transition: background 0.1s;
+        }
+        .control-btn:active {
+            background: #ef4444;
+            border-color: #f87171;
+        }
+
+        #start-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(15, 23, 42, 0.95);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            color: white;
+            text-align: center;
+        }
+        .start-container {
+            background: rgba(30, 41, 59, 0.9);
+            border: 3px solid #ef4444;
+            padding: 40px;
+            border-radius: 20px;
+            max-width: 500px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+        }
+        .start-title {
+            font-size: 2.5rem;
+            color: #ef4444;
+            margin-bottom: 20px;
+            font-weight: bold;
+        }
+        .controls-info {
+            background: rgba(15, 23, 42, 0.7);
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 30px;
+            text-align: left;
+            font-size: 1.1rem;
+            line-height: 1.6;
+        }
+        .start-btn {
+            background: #ef4444;
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 1.4rem;
+            font-weight: bold;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: transform 0.2s, background 0.2s;
+            box-shadow: 0 4px 10px rgba(239, 68, 68, 0.4);
+            pointer-events: auto;
+        }
+        .start-btn:hover {
+            background: #f87171;
+            transform: scale(1.05);
+        }
+        .start-btn:active {
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body>
+    <!-- 최상단 수직 진행도 바 (100m 기준) -->
+    <div id="top-progress-bar">
+        <div id="top-progress-fill"></div>
+    </div>
+
+    <!-- 타이틀 / 시작 대기 화면 -->
+    <div id="start-screen">
+        <div class="start-container">
+            <div class="start-title">🏢 City Commoner</div>
+            <div style="font-size: 1.2rem; color: #cbd5e1; margin-bottom: 20px;">~ 마천루 정상 등반기 ~</div>
+            
+            <div class="controls-info">
+                <strong>[조종 방법]</strong><br>
+                • ◀ / ▶ 방향키 : 지팡이 막대 회전<br>
+                • Space (스페이스바) : 360도 강한 고속 회전<br>
+                • Enter (엔터) : 회전 방향 전환 (시계 ⇄ 반시계)<br>
+                • 마우스 클릭 : 코인 30개 보유 시 1층 승강기를 누르면 50m 안전 플랫폼으로 워프!<br><br>
+                <strong>[게임 룰]</strong><br>
+                • 맵은 방해 벽 없이 오직 <strong>오른쪽 위</strong>로 전진합니다!<br>
+                • 고도(30m/45m/50m)가 올라갈수록 움직이는 발판과 구덩이가 늘어납니다!<br>
+                • 구덩이에 빠지거나 5초 이상 허공에 체공하면 리스폰됩니다.
+            </div>
+            
+            <button class="start-btn" id="startBtn">게임 시작</button>
+        </div>
+    </div>
+
+    <div id="ui-layer">
+        <div class="header-container">
+            <div class="title">🏢 City Commoner (마천루 클라이머)</div>
+            <div class="stats-container">
+                <div class="height-display" id="heightDisplay">0m</div>
+                <!-- 실시간 가로 px 모니터링 UI -->
+                <div class="debug-x-display" id="debugXDisplay">X: 0px</div>
+                <div class="coin-display" id="coinDisplay">🟡 0 / 30</div>
+            </div>
+        </div>
+        <div id="status-message">⚠️ 떨어지는 중! 위험합니다! (5초 후 리셋)</div>
+        <div class="instructions">
+            [조작 방법]<br>
+            ◀ / ▶ 방향키: 지팡이 수동 조절<br>
+            Space (스페이스바): 360도 스핀<br>
+            Enter (엔터): 스핀 회전 방향 전환 (현재: 시계방향)<br>
+            * 코인 30개를 모아 바닥에 있는 엘리베이터를 클릭하면 50m(가로 11,000px) 발판 위로 안전하게 상륙합니다!<br>
+            * 30m부터 멀어지고, 45m부터 구덩이가, 50m부터 움직이는 발판 기믹이 가동됩니다.
+        </div>
+    </div>
+
+    <div id="controls-overlay">
+        <button class="control-btn" id="btnLeft">◀ 회전</button>
+        <button class="control-btn" id="btnToggleDir" style="background: rgba(30, 41, 59, 0.9); border-color: #94a3b8;">방향 전환 (Enter)</button>
+        <button class="control-btn" id="btnSpace" style="background: rgba(239, 68, 68, 0.85); border-color: #ef4444;">스핀 (Space)</button>
+        <button class="control-btn" id="btnRight">▶ 회전</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        let gameActive = false;
+
+        const images = {
+            bgLow: new Image(),      
+            bgMid: new Image(),      
+            bgHigh: new Image(),     
+            fridge: new Image(),     
+            tv: new Image(),         
+            washer: new Image(),     
+            barrel: new Image()      
+        };
+        
+        let patterns = {};
+
+        Object.values(images).forEach(img => img.crossOrigin = "Anonymous");
+        
+        images.bgLow.src = "https://images.unsplash.com/photo-1514565131-fce0801e5785?ixlib=rb-4.0.3&auto=format&fit=crop&w=1920&q=80"; 
+        images.bgMid.src = "https://images.unsplash.com/photo-1477959858617-67f85cf4f1df?ixlib=rb-4.0.3&auto=format&fit=crop&w=1920&q=80"; 
+        images.bgHigh.src = "https://images.unsplash.com/photo-1509198397868-475647b2a1e5?ixlib=rb-4.0.3&auto=format&fit=crop&w=1920&q=80"; 
+
+        images.fridge.src = "https://images.unsplash.com/photo-1571175432247-507c3902374b?ixlib=rb-4.0.3&auto=format&fit=crop&w=300&q=80";
+        images.tv.src = "https://images.unsplash.com/photo-1593305841991-05c297ba4575?ixlib=rb-4.0.3&auto=format&fit=crop&w=300&q=80";
+        images.washer.src = "https://images.unsplash.com/photo-1626806787461-102c1bfaaea1?ixlib=rb-4.0.3&auto=format&fit=crop&w=300&q=80";
+        images.barrel.src = "https://images.unsplash.com/photo-1534353436294-0dbd4bdac845?ixlib=rb-4.0.3&auto=format&fit=crop&w=200&q=80";
+
+        images.fridge.onload = () => patterns.fridge = ctx.createPattern(images.fridge, 'repeat');
+        images.tv.onload = () => patterns.tv = ctx.createPattern(images.tv, 'repeat');
+        images.washer.onload = () => patterns.washer = ctx.createPattern(images.washer, 'repeat');
+        images.barrel.onload = () => patterns.barrel = ctx.createPattern(images.barrel, 'repeat');
+
+        const Engine = Matter.Engine,
+              Runner = Matter.Runner,
+              Bodies = Matter.Bodies,
+              Composite = Matter.Composite,
+              Constraint = Matter.Constraint,
+              Body = Matter.Body,
+              Events = Matter.Events;
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        let width = window.innerWidth;
+        let height = window.innerHeight;
+        canvas.width = width;
+        canvas.height = height;
+
+        window.addEventListener('resize', () => {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width;
+            canvas.height = height;
+        });
+
+        const engine = Engine.create({
+            positionIterations: 10,
+            velocityIterations: 10
+        });
+        const world = engine.world;
+        engine.gravity.y = 0.9; 
+
+        const terrain = [];
+        const movingPlatforms = []; 
+        const coins = []; 
+        const blockSize = 60;
+        let coinCount = 0;
+        
+        function addBlock(x, y, type = 'fridge') {
+            const block = Bodies.rectangle(x, y, blockSize, blockSize, { 
+                isStatic: true,
+                friction: type === 'fridge' ? 0.4 : 0.8, 
+                restitution: 0.05,
+                renderType: type
+            });
+            terrain.push(block);
+            Composite.add(world, block);
+            return block; 
+        }
+
+        // 안전한 시작 바닥면 설치
+        for(let i=-35; i<45; i++) {
+            addBlock(i * blockSize, 150, 'washer');          
+            addBlock(i * blockSize, 150 + blockSize, 'tv');    
+        }
+
+        const elevator = Bodies.rectangle(-150, 150 - 70, 100, 140, {
+            isStatic: true,
+            isSensor: true, 
+            label: 'elevator'
+        });
+        Composite.add(world, elevator);
+
+        // 오직 오른쪽 위(Right-Up)로만 진행하기 위한 방향 제어 변수 고정 (1)
+        let currentDirection = 1; 
+        let lastBlockX = 120; // 첫 공중 발판 X축
+        let currentGenY = 150; 
+        let platformCountForCoin = 0;
+
+        let playerBody;
+        let weapon;
+        let pivot;
+
+        function generateTerrainChunk() {
+            const playerY = (typeof playerBody !== 'undefined' && playerBody) ? playerBody.position.y : 0;
+            const targetY = Math.min(currentGenY - 1200, playerY - 1500);
+
+            while (currentGenY > targetY) {
+                // 고도 기준 (1m = 45px, 0m의 기준선은 150px)
+                const currentHeightMetres = Math.max(0, Math.floor((150 - currentGenY) / 45));
+
+                // 30m(약 -1200px)를 기점으로 거리와 높이가 더 벌어지도록 난이도 조정
+                const isEasyStage = currentHeightMetres < 30;
+
+                // 발판 생성 높이차 설정
+                let stepY = isEasyStage 
+                    ? -(Math.random() * 0.12 + 0.12)  // 30m 미만: 완만한 간격
+                    : -(Math.random() * 0.4 + 0.9);   // 30m 이상: 조금 더 멀고 높은 격차 부여
+
+                // 오른쪽으로 전진하는 X축 거리
+                let stepX = isEasyStage
+                    ? (Math.random() * 0.6 + 0.9) * currentDirection 
+                    : (Math.random() * 1.4 + 1.4) * currentDirection; // 30m 이상 수평 이동 한계값
+
+                // 45m 이상 구간에서만 구덩이 기믹 발생 (과도하게 생기지 않도록 확률 20%로 세팅)
+                let isTrap = (currentHeightMetres >= 45) && (Math.random() < 0.20);
+                if (isTrap) {
+                    // 특히 마의 53m ~ 57m 고도 구간은 구덩이가 생겨도 격차를 강제로 좁혀 확실한 통과 보장
+                    if (currentHeightMetres >= 53 && currentHeightMetres <= 57) {
+                        stepX *= 1.6; 
+                    } else {
+                        stepX *= 2.1; 
+                    }
+                }
+
+                lastBlockX += stepX * blockSize;
+                currentGenY += stepY * blockSize;
+
+                // 마의 구간 발판 면적의 너비를 넓혀 안정적인 안착을 돕습니다.
+                let platformWidth;
+                if (currentHeightMetres >= 53 && currentHeightMetres <= 57) {
+                    platformWidth = 3; // 55m 부근은 무조건 3칸 이상 넉넉한 발판으로 변경
+                } else {
+                    platformWidth = isEasyStage 
+                        ? Math.floor(Math.random() * 2) + 3 // 3 ~ 4칸
+                        : Math.floor(Math.random() * 2) + 2; // 2 ~ 3칸 (디딜 면적)
+                }
+                
+                // 50m 이상 구간부터 지그재그 움직이는 플랫폼 기믹 작동 시작
+                let isMoving = (currentHeightMetres >= 50) && Math.random() < 0.45;
+                let currentPlatformBlocks = [];
+
+                // 구덩이 공간을 제외하고 플랫폼 블록 배치
+                for(let i=0; i<platformWidth; i++) {
+                    let bx = lastBlockX + (i * blockSize * currentDirection);
+                    let block1 = addBlock(bx, currentGenY, 'fridge');
+                    let block2 = addBlock(bx, currentGenY + blockSize, 'tv');
+                    
+                    if (isMoving) {
+                        currentPlatformBlocks.push(block1, block2);
+                    }
+                }
+
+                if (isMoving) {
+                    movingPlatforms.push({
+                        blocks: currentPlatformBlocks,
+                        startT: engine.timing.timestamp || 0,
+                        speed: Math.random() * 0.0015 + 0.0012, // 좌우 이동 속도
+                        range: Math.random() * 120 + 80, // 좌우 이동 반경
+                        lastOffset: 0
+                    });
+                }
+
+                // 코인 배치 (3개의 정규 플랫폼마다 1개씩 안전한 장소에 배치)
+                platformCountForCoin++;
+                if (platformCountForCoin % 3 === 0 && !isTrap) {
+                    let coinX = lastBlockX + (Math.floor(platformWidth/2) * blockSize * currentDirection);
+                    let coinY = currentGenY - blockSize; 
+                    let coin = Bodies.circle(coinX, coinY, 15, {
+                        isStatic: true,
+                        isSensor: true,
+                        renderType: 'coin',
+                        label: 'coin'
+                    });
+                    coins.push(coin);
+                    Composite.add(world, coin);
+                }
+            }
+        }
+
+        const playerRadius = 24;
+        playerBody = Bodies.circle(0, 0, playerRadius, { 
+            density: 0.035,
+            friction: 0.2, 
+            restitution: 0.0,
+            inertia: Infinity, 
+            collisionFilter: { group: -1 } 
+        });
+
+        const weaponLength = 125;
+        const weaponWidth = 14;
+        weapon = Bodies.rectangle(0, -weaponLength/2, weaponWidth, weaponLength, {
+            density: 0.005,
+            friction: 0.95, 
+            restitution: 0.0,
+            collisionFilter: { group: -1 }
+        });
+
+        pivot = Constraint.create({
+            bodyA: playerBody,
+            pointA: { x: 0, y: 0 },
+            bodyB: weapon,
+            pointB: { x: 0, y: weaponLength / 2 - 8 },
+            stiffness: 1.0,
+            length: 0
+        });
+
+        Composite.add(world, [playerBody, weapon, pivot]);
+
+        generateTerrainChunk();
+
+        // 오직 시작 지점 왼쪽 뒤에만 막아주는 뒤쪽 외곽 벽 1개만 생성
+        for (let h = -5; h < 20; h++) {
+            addBlock(-350, 150 - h * blockSize, 'fridge');
+            addBlock(-410, 150 - h * blockSize, 'tv');
+        }
+
+        // --- 컨트롤러 및 스핀 방향 관리 ---
+        const keys = { ArrowLeft: false, ArrowRight: false, Space: false };
+        let targetAngle = -Math.PI / 2; 
+        let camera = { x: 0, y: 0 };
+        let spinDirection = 1; 
+
+        const instructionBox = document.querySelector('.instructions');
+        const coinDisplay = document.getElementById('coinDisplay');
+        const debugXDisplay = document.getElementById('debugXDisplay');
+        const topProgressFill = document.getElementById('top-progress-fill');
+
+        function updateInstructionsUI() {
+            const dirText = spinDirection === 1 ? "시계방향" : "반시계방향";
+            instructionBox.innerHTML = `
+                [조작 방법]<br>
+                ◀ / ▶ 방향키: 지팡이 수동 조절<br>
+                Space (스페이스바): 360도 스핀<br>
+                Enter (엔터): 스핀 회전 방향 전환 (현재: <span style="color: #fcd34d; font-weight: bold;">${dirText}</span>)<br>
+                * 코인 30개를 모아 엘리베이터를 클릭해 50m(가로 11,000px)에 안전상륙!<br>
+                * 30m부터 멀어지고, 45m부터 구덩이가, 50m부터 움직이는 발판 기믹이 가동됩니다.
+            `;
+        }
+
+        function updateCoinUI() {
+            if (coinCount >= 30) {
+                coinDisplay.style.borderColor = '#4ade80';
+                coinDisplay.style.color = '#4ade80';
+                coinDisplay.innerText = `🟢 🟡 ${coinCount} / 30 (탑승 가능!)`;
+            } else {
+                coinDisplay.style.borderColor = '#fbbf24';
+                coinDisplay.style.color = '#fcd34d';
+                coinDisplay.innerText = `🟡 ${coinCount} / 30`;
+            }
+        }
+
+        function showStatusMessage(msg, duration = 2000) {
+            const statusMessage = document.getElementById('status-message');
+            statusMessage.innerText = msg;
+            statusMessage.style.display = 'block';
+            setTimeout(() => {
+                statusMessage.style.display = 'none';
+            }, duration);
+        }
+
+        function toggleSpinDirection() {
+            spinDirection *= -1;
+            updateInstructionsUI();
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (!gameActive) return;
+            if (e.code === 'ArrowLeft') keys.ArrowLeft = true;
+            if (e.code === 'ArrowRight') keys.ArrowRight = true;
+            if (e.code === 'Space') {
+                keys.Space = true;
+                e.preventDefault(); 
+            }
+            if (e.code === 'Enter') {
+                toggleSpinDirection();
+                e.preventDefault();
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'ArrowLeft') keys.ArrowLeft = false;
+            if (e.code === 'ArrowRight') keys.ArrowRight = false;
+            if (e.code === 'Space') keys.Space = false;
+        });
+
+        const setupButton = (id, keyName, isActionBtn = false, actionCallback = null) => {
+            const btn = document.getElementById(id);
+            if (isActionBtn && actionCallback) {
+                btn.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    if (!gameActive) return;
+                    actionCallback();
+                });
+                btn.addEventListener('touchstart', (e) => {
+                    e.preventDefault();
+                    if (!gameActive) return;
+                    actionCallback();
+                });
+            } else {
+                btn.addEventListener('mousedown', () => { if (gameActive) keys[keyName] = true; });
+                btn.addEventListener('mouseup', () => keys[keyName] = false);
+                btn.addEventListener('mouseleave', () => keys[keyName] = false);
+                btn.addEventListener('touchstart', (e) => { e.preventDefault(); if (gameActive) keys[keyName] = true; });
+                btn.addEventListener('touchend', (e) => { e.preventDefault(); keys[keyName] = false; });
+            }
+        };
+
+        setupButton('btnLeft', 'ArrowLeft');
+        setupButton('btnRight', 'ArrowRight');
+        setupButton('btnSpace', 'Space');
+        setupButton('btnToggleDir', null, true, toggleSpinDirection);
+
+        // --- 캔버스 클릭 이벤트 (엘리베이터 상호작용) ---
+        canvas.addEventListener('mousedown', (e) => {
+            if (!gameActive) return;
+            const mouseWorldX = e.clientX + camera.x;
+            const mouseWorldY = e.clientY + camera.y;
+            
+            const b = elevator.bounds;
+            if (mouseWorldX >= b.min.x && mouseWorldX <= b.max.x &&
+                mouseWorldY >= b.min.y && mouseWorldY <= b.max.y) {
+                
+                if (coinCount >= 30) {
+                    if (playerBody.position.y > 0) { 
+                        coinCount -= 30;
+                        updateCoinUI();
+                        
+                        // [수정] 무조건 가로(X) 11,000px, 세로(Y) 51m (Y: -2145px)로 텔레포트 좌표 고정
+                        const teleportX = 11000;
+                        const teleportY = -2145; // 51m 지점
+                        
+                        // 캐릭터가 안착할 수 있도록 6칸 규모의 초대형 철벽 플랫폼 안전 시공
+                        for (let i = -3; i <= 3; i++) {
+                            addBlock(teleportX + (i * blockSize), teleportY, 'fridge');
+                            addBlock(teleportX + (i * blockSize), teleportY + blockSize, 'tv');
+                        }
+
+                        currentGenY = teleportY;
+                        lastBlockX = teleportX + (3 * blockSize);
+
+                        // 플레이어 안착 좌표 조정 및 관성 제거
+                        Body.setPosition(playerBody, { x: teleportX, y: teleportY - 60 });
+                        Body.setVelocity(playerBody, { x: 0, y: 0 });
+                        
+                        isGrounded = true;
+                        airTimeStart = null;
+
+                        generateTerrainChunk(); // 새로운 높이에 맞는 위쪽 발판 완벽 생성
+                        showStatusMessage("🚀 코인 30개 소모! 50m 승강기 작동 완료! (11,000px, 51m 지점 상륙)", 3000);
+                    } else {
+                        showStatusMessage("엘리베이터는 1층(스폰지점)에서만 탑승할 수 있습니다.");
+                    }
+                } else {
+                    showStatusMessage(`코인이 부족합니다! (${coinCount}/30)`);
+                }
+            }
+        });
+
+        canvas.addEventListener('touchstart', (e) => {
+            if (!gameActive) return;
+            const touch = e.touches[0];
+            const mouseWorldX = touch.clientX + camera.x;
+            const mouseWorldY = touch.clientY + camera.y;
+            
+            const b = elevator.bounds;
+            if (mouseWorldX >= b.min.x && mouseWorldX <= b.max.x &&
+                mouseWorldY >= b.min.y && mouseWorldY <= b.max.y) {
+                
+                if (coinCount >= 30) {
+                    if (playerBody.position.y > 0) { 
+                        coinCount -= 30;
+                        updateCoinUI();
+                        
+                        // [수정] 모바일 터치 시에도 무조건 가로 11,000px, 세로 51m (Y: -2145px) 고정
+                        const teleportX = 11000;
+                        const teleportY = -2145;
+                        
+                        for (let i = -3; i <= 3; i++) {
+                            addBlock(teleportX + (i * blockSize), teleportY, 'fridge');
+                            addBlock(teleportX + (i * blockSize), teleportY + blockSize, 'tv');
+                        }
+
+                        currentGenY = teleportY;
+                        lastBlockX = teleportX + (3 * blockSize);
+
+                        Body.setPosition(playerBody, { x: teleportX, y: teleportY - 60 });
+                        Body.setVelocity(playerBody, { x: 0, y: 0 });
+                        
+                        isGrounded = true;
+                        airTimeStart = null;
+
+                        generateTerrainChunk(); 
+                        showStatusMessage("🚀 코인 30개 소모! 50m 승강기 작동 완료! (11,000px, 51m 지점 상륙)", 3000);
+                    } else {
+                        showStatusMessage("엘리베이터는 1층(스폰지점)에서만 탑승할 수 있습니다.");
+                    }
+                } else {
+                    showStatusMessage(`코인이 부족합니다! (${coinCount}/30)`);
+                }
+            }
+        });
+
+        // --- 리스폰 및 공중 낙하 시간, 충돌 감지 ---
+        let isGrounded = true;       
+        let airTimeStart = null;     
+        const limitAirTime = 5000;   
+        const statusMsgEl = document.getElementById('status-message');
+
+        function checkSpecialCollisions(pair) {
+            const isPlayerOrWeapon = (pair.bodyA === playerBody || pair.bodyB === playerBody || pair.bodyA === weapon || pair.bodyB === weapon);
+            const isGround = terrain.includes(pair.bodyA) || terrain.includes(pair.bodyB);
+            if (isPlayerOrWeapon && isGround) {
+                isGrounded = true;
+                airTimeStart = null;
+            }
+
+            if (isPlayerOrWeapon) {
+                let coinBody = pair.bodyA.label === 'coin' ? pair.bodyA : (pair.bodyB.label === 'coin' ? pair.bodyB : null);
+                if (coinBody && !coinBody.collected) {
+                    coinBody.collected = true; 
+                    coinCount++;
+                    updateCoinUI();
+                    Composite.remove(world, coinBody);
+                    const index = coins.indexOf(coinBody);
+                    if(index > -1) coins.splice(index, 1);
+                }
+            }
+        }
+
+        Events.on(engine, 'collisionStart', (e) => {
+            e.pairs.forEach(pair => checkSpecialCollisions(pair));
+        });
+
+        Events.on(engine, 'collisionActive', (e) => {
+            e.pairs.forEach(pair => checkSpecialCollisions(pair));
+        });
+
+        Events.on(engine, 'beforeUpdate', () => {
+            if (!gameActive) return;
+
+            const time = engine.timing.timestamp;
+            movingPlatforms.forEach(p => {
+                const offset = Math.sin((time - p.startT) * p.speed) * p.range;
+                const dx = offset - p.lastOffset;
+                p.lastOffset = offset;
+                
+                p.blocks.forEach(b => { Body.translate(b, { x: dx, y: 0 }); });
+            });
+
+            if (keys.ArrowLeft) targetAngle -= 0.08; 
+            if (keys.ArrowRight) targetAngle += 0.08; 
+            
+            if (keys.Space) targetAngle += 0.45 * spinDirection; 
+
+            let diff = targetAngle - weapon.angle;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+
+            Body.setAngularVelocity(weapon, weapon.angularVelocity * 0.7 + diff * 0.25);
+
+            // 낙사 판정
+            if (!isGrounded && playerBody.velocity.y > 2) {
+                if (!airTimeStart) {
+                    airTimeStart = Date.now();
+                }
+            } else {
+                if (isGrounded) {
+                    airTimeStart = null;
+                }
+            }
+
+            if (airTimeStart !== null) {
+                const elapsed = Date.now() - airTimeStart;
+                if (elapsed >= 500) { 
+                    const remainingSeconds = Math.max(0, ((limitAirTime - elapsed) / 1000).toFixed(1));
+                    statusMsgEl.innerText = `⚠️ 구덩이 또는 추락 중! (부활까지: ${remainingSeconds}초)`;
+                    statusMsgEl.style.display = 'block';
+                }
+
+                if (elapsed >= limitAirTime) {
+                    respawnPlayer();
+                }
+            } else {
+                if (statusMsgEl.innerText.includes("구덩이")) {
+                    statusMsgEl.style.display = 'none';
+                }
+            }
+
+            isGrounded = false;
+        });
+
+        function respawnPlayer() {
+            Body.setPosition(playerBody, { x: 0, y: 0 });
+            Body.setVelocity(playerBody, { x: 0, y: 0 });
+            
+            Body.setPosition(weapon, { x: 0, y: -weaponLength/2 });
+            Body.setVelocity(weapon, { x: 0, y: 0 });
+            Body.setAngle(weapon, -Math.PI / 2);
+            targetAngle = -Math.PI / 2;
+
+            airTimeStart = null;
+            isGrounded = true;
+
+            showStatusMessage("💥 1층으로 리스폰되었습니다! 다시 도전!", 2000);
+        }
+
+        const heightDisplay = document.getElementById('heightDisplay');
+
+        // --- 렌더링 루프 ---
+        function render() {
+            let currentHeight = Math.max(0, Math.floor((150 - playerBody.position.y) / 45));
+            heightDisplay.innerText = `${currentHeight}m`;
+
+            // 실시간 가로 px 위치 표시
+            let currentX = Math.max(0, Math.floor(playerBody.position.x));
+            debugXDisplay.innerText = `X: ${currentX.toLocaleString()}px`;
+
+            // 100m 기준 빨간색 진행도 바 연동 (숫자 없이 부드럽게 늘어남)
+            let progressRatio = Math.min(1.0, currentHeight / 100);
+            topProgressFill.style.width = `${progressRatio * 100}%`;
+
+            if (gameActive && playerBody.position.y - 1200 < currentGenY) {
+                generateTerrainChunk();
+            }
+
+            const targetCamX = gameActive ? (playerBody.position.x - width / 2) : -width / 2;
+            const targetCamY = gameActive ? (playerBody.position.y - height / 2 + 150) : -height / 2 + 150;
+            camera.x += (targetCamX - camera.x) * 0.08;
+            camera.y += (targetCamY - camera.y) * 0.08;
+
+            ctx.fillStyle = '#020617';
+            ctx.fillRect(0, 0, width, height);
+
+            ctx.save();
+            if (images.bgLow.complete && images.bgMid.complete && images.bgHigh.complete) {
+                let opacityLow = 0;
+                let opacityMid = 0;
+                let opacityHigh = 0;
+
+                const playerY = gameActive ? playerBody.position.y : 0;
+
+                if (playerY > -1000) {
+                    opacityLow = 1;
+                } else if (playerY <= -1000 && playerY > -3500) {
+                    let ratio = (playerY + 1000) / -2500;
+                    opacityLow = 1 - ratio;
+                    opacityMid = ratio;
+                } else if (playerY <= -3500 && playerY > -6000) {
+                    let ratio = (playerY + 3500) / -2500;
+                    opacityMid = 1 - ratio;
+                    opacityHigh = ratio;
+                } else {
+                    opacityHigh = 1;
+                }
+
+                const drawParallaxBg = (img, opacity) => {
+                    if (opacity <= 0.01) return;
+                    ctx.save();
+                    ctx.globalAlpha = opacity;
+                    const bgWidth = height * (img.width / img.height);
+                    let offsetX = -(camera.x * 0.12) % bgWidth;
+                    if (offsetX > 0) offsetX -= bgWidth;
+                    ctx.drawImage(img, offsetX, 0, bgWidth, height);
+                    ctx.drawImage(img, offsetX + bgWidth, 0, bgWidth, height);
+                    ctx.drawImage(img, offsetX + bgWidth * 2, 0, bgWidth, height);
+                    ctx.restore();
+                };
+
+                drawParallaxBg(images.bgLow, opacityLow);
+                drawParallaxBg(images.bgMid, opacityMid);
+                drawParallaxBg(images.bgHigh, opacityHigh);
+            }
+            ctx.restore();
+
+            ctx.save();
+            ctx.translate(-camera.x, -camera.y);
+
+            // 50m 승강기 그리기
+            ctx.save();
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.2)'; 
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 3;
+            ctx.fillRect(elevator.position.x - 50, elevator.position.y - 70, 100, 140);
+            ctx.strokeRect(elevator.position.x - 50, elevator.position.y - 70, 100, 140);
+            
+            ctx.fillStyle = '#bae6fd';
+            ctx.font = 'bold 15px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText("🚀 50m 승강기", elevator.position.x, elevator.position.y - 15);
+            ctx.fillText("(비용: 30🪙)", elevator.position.x, elevator.position.y + 10);
+            ctx.fillText("[클릭]", elevator.position.x, elevator.position.y + 35);
+            ctx.restore();
+
+            // 가전제품 가판 블록 그리기
+            terrain.forEach(block => {
+                if (block.position.y > camera.y + height + 200 || block.position.y < camera.y - 200) return;
+                if (block.position.x > camera.x + width + 200 || block.position.x < camera.x - 200) return;
+
+                ctx.save();
+                ctx.beginPath();
+                block.vertices.forEach((v, i) => {
+                    if (i === 0) ctx.moveTo(v.x, v.y);
+                    else ctx.lineTo(v.x, v.y);
+                });
+                ctx.closePath();
+                ctx.clip(); 
+
+                const rx = block.position.x - blockSize/2;
+                const ry = block.position.y - blockSize/2;
+
+                if (block.renderType === 'fridge') {
+                    if (patterns.fridge) {
+                        ctx.fillStyle = patterns.fridge;
+                        ctx.fillRect(rx, ry, blockSize, blockSize);
+                    } else {
+                        ctx.fillStyle = '#cbd5e1';
+                        ctx.fillRect(rx, ry, blockSize, blockSize);
+                    }
+                    ctx.fillStyle = '#475569';
+                    ctx.fillRect(rx, ry + blockSize * 0.4, blockSize, 3);
+                    ctx.fillStyle = '#1e293b';
+                    ctx.fillRect(rx + blockSize - 8, ry + 10, 5, blockSize - 20); 
+                } 
+                else if (block.renderType === 'tv') {
+                    if (patterns.tv) {
+                        ctx.fillStyle = patterns.tv;
+                        ctx.fillRect(rx, ry, blockSize, blockSize);
+                    } else {
+                        ctx.fillStyle = '#1e293b';
+                        ctx.fillRect(rx, ry, blockSize, blockSize);
+                    }
+                    ctx.strokeStyle = '#020617';
+                    ctx.lineWidth = 4;
+                    ctx.strokeRect(rx, ry, blockSize, blockSize);
+                    ctx.fillStyle = '#ef4444'; 
+                    ctx.beginPath();
+                    ctx.arc(rx + 8, ry + blockSize - 8, 2.5, 0, Math.PI * 2);
+                    ctx.fill();
+                } 
+                else {
+                    if (patterns.washer) {
+                        ctx.fillStyle = patterns.washer;
+                        ctx.fillRect(rx, ry, blockSize, blockSize);
+                    } else {
+                        ctx.fillStyle = '#94a3b8';
+                        ctx.fillRect(rx, ry, blockSize, blockSize);
+                    }
+                    ctx.fillStyle = 'rgba(15, 23, 42, 0.6)';
+                    ctx.strokeStyle = '#cbd5e1';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.arc(rx + blockSize/2, ry + blockSize/2 + 5, blockSize/3, 0, Math.PI*2);
+                    ctx.fill();
+                    ctx.stroke();
+                }
+
+                ctx.restore();
+
+                ctx.beginPath();
+                block.vertices.forEach((v, i) => {
+                    if (i === 0) ctx.moveTo(v.x, v.y);
+                    else ctx.lineTo(v.x, v.y);
+                });
+                ctx.closePath();
+                ctx.lineWidth = 1.5;
+                ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+                ctx.stroke();
+            });
+
+            // 코인 그리기
+            coins.forEach(coin => {
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(coin.position.x, coin.position.y, 15, 0, Math.PI * 2);
+                ctx.fillStyle = '#fcd34d'; 
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = '#d97706';
+                ctx.stroke();
+                ctx.fillStyle = '#b45309';
+                ctx.font = "bold 16px Arial";
+                ctx.textAlign = "center";
+                ctx.fillText("$", coin.position.x, coin.position.y + 6);
+                ctx.restore();
+            });
+
+            // 지팡이 그리기
+            ctx.save();
+            ctx.translate(weapon.position.x, weapon.position.y);
+            ctx.rotate(weapon.angle);
+            
+            ctx.fillStyle = '#7c2d12'; 
+            ctx.fillRect(-weaponWidth/2, -weaponLength/2, weaponWidth, weaponLength);
+            
+            ctx.fillStyle = '#fcd34d';
+            ctx.fillRect(-weaponWidth/2 - 2, -weaponLength/2 + 10, weaponWidth + 4, 6);
+            ctx.fillRect(-weaponWidth/2 - 2, weaponLength/2 - 25, weaponWidth + 4, 6);
+            
+            ctx.strokeStyle = '#270800';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(-weaponWidth/2, -weaponLength/2, weaponWidth, weaponLength);
+            ctx.restore();
+
+            // 항아리 속 직립한 밀짚모자 평민 그리기
+            ctx.save();
+            ctx.translate(playerBody.position.x, playerBody.position.y);
+            
+            ctx.beginPath();
+            ctx.arc(0, 5, playerRadius, 0, Math.PI, false);
+            ctx.lineTo(-playerRadius, -5);
+            ctx.lineTo(playerRadius, -5);
+            ctx.closePath();
+            ctx.fillStyle = patterns.barrel || '#64748b';
+            ctx.fill();
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = '#334155';
+            ctx.stroke();
+            
+            ctx.beginPath();
+            ctx.arc(0, 5, playerRadius + 3, Math.PI, 0);
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            ctx.fillStyle = '#ffedd5'; 
+            ctx.beginPath();
+            ctx.arc(0, -18, 11, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = '#7c2d12';
+            ctx.stroke();
+
+            ctx.fillStyle = '#b45309'; 
+            ctx.beginPath();
+            ctx.ellipse(0, -25, 21, 5, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            
+            ctx.beginPath();
+            ctx.arc(0, -26, 9, Math.PI, 0);
+            ctx.fill();
+            ctx.stroke();
+            
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath(); ctx.arc(-4, -19, 1.5, 0, Math.PI*2); ctx.fill(); 
+            ctx.beginPath(); ctx.arc(4, -19, 1.5, 0, Math.PI*2); ctx.fill();  
+            
+            ctx.beginPath();
+            ctx.arc(0, -14, 2.5, 0, Math.PI, true);
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            ctx.restore();
+            ctx.restore();
+
+            requestAnimationFrame(render);
+        }
+
+        const startBtn = document.getElementById('startBtn');
+        startBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            document.getElementById('start-screen').style.display = 'none';
+            gameActive = true;
+            
+            const runner = Runner.create();
+            Runner.run(runner, engine);
+        });
+
+        updateInstructionsUI();
+        updateCoinUI();
+        render();
+
+    </script>
+</body>
+</html>
